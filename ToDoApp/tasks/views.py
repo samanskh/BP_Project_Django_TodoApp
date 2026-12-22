@@ -1,15 +1,13 @@
-# tasks/views.py
-from django.shortcuts import render
-from .models import Task
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_POST
+
 from .forms import TaskForm
-from django.db.models import Value
-from django.db.models.functions import NullIf
-from django.shortcuts import render, redirect, get_object_or_404
+from .models import Task
+
 
 def task_list(request):
     tasks = Task.objects.all()
     return render(request, 'tasks/task_list.html', {'tasks': tasks})
-# tasks/views.py
 
 
 def home(request):
@@ -17,34 +15,31 @@ def home(request):
         form = TaskForm(request.POST)
         if form.is_valid():
             form.save()
-            return redirect('home')  # Redirect to refresh the page after adding a task
+            return redirect('home')
     else:
         form = TaskForm()
 
-    # Get a list of all days
-    days = Task.DAY_CHOICES
+    tasks_by_day = {day: [] for day, _ in Task.DAY_CHOICES}
+    for task in Task.objects.order_by('id'):
+        if task.day in tasks_by_day:
+            tasks_by_day[task.day].append(task)
 
-    # Get tasks for each day
-    tasks_by_day = {day[0]: Task.objects.filter(day=day[0]).order_by('id') for day in days}
+    return render(request, 'tasks/home.html', {
+        'form': form,
+        'tasks_by_day': tasks_by_day,
+    })
 
-    # Zip days and tasks together
-    zipped_data = zip(days, tasks_by_day.values())
 
-    return render(request, 'tasks/home.html', {'form': form, 'zipped_data': zipped_data})
-
+@require_POST
 def delete_task(request, task_id):
     task = get_object_or_404(Task, pk=task_id)
     task.delete()
     return redirect('home')
 
+
+@require_POST
 def mark_as_done(request, task_id):
     task = get_object_or_404(Task, pk=task_id)
     task.is_done = True
-    task.save()
+    task.save(update_fields=['is_done'])
     return redirect('home')
-
-
-
-
-
-
